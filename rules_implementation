@@ -1,0 +1,325 @@
+# Cursor Rules - AuthFM SaaS
+
+## 🎯 Règles Générales
+
+- Toujours utiliser TypeScript avec types stricts
+- Utiliser les hooks React Query (`useQuery`, `useMutation`) pour les appels API
+- Suivre la structure de dossiers existante
+- Utiliser les composants UI de `src/components/ui/`
+- Respecter les conventions de nommage (camelCase pour variables, PascalCase pour composants)
+
+---
+
+## 📊 TRACKING PRODUIT - RÈGLES OBLIGATOIRES
+
+### ⚠️ RÈGLE CRITIQUE : Tracking Automatique
+
+**À CHAQUE FOIS que vous créez ou modifiez une fonctionnalité qui implique une action utilisateur importante, vous DEVEZ ajouter le tracking d'événement produit.**
+
+### Quand Ajouter le Tracking ?
+
+✅ **AJOUTER le tracking si** :
+- Création d'une ressource (shift, compte, post, etc.)
+- Modification importante d'une ressource (statut changé, configuration mise à jour)
+- Action d'activation (première utilisation d'une feature)
+- Action d'engagement (utilisation répétée d'une feature)
+
+❌ **NE PAS ajouter le tracking si** :
+- Simple lecture/affichage de données
+- Navigation entre pages
+- Actions internes sans impact utilisateur visible
+
+### Template Obligatoire
+
+```typescript
+import { trackProductEvent } from '@/lib/acquisitionApi';
+import { useAuth } from '@/contexts/AuthContext';
+
+// Dans votre composant
+const { user } = useAuth();
+
+// Après une action réussie (dans onSuccess, après mutation, etc.)
+try {
+  await trackProductEvent({
+    agency_id: user?.agency_id,
+    user_id: user?.id,
+    event_name: 'EVENT_NAME', // Voir docs/COMPLETE_PRODUCT_EVENTS_MAP.md
+    event_category: 'activation' | 'engagement',
+    properties: {
+      // Métadonnées pertinentes
+      resource_id: result.id,
+    }
+  })
+} catch (error) {
+  // Ne jamais bloquer l'UI
+  console.error('Failed to track product event:', error)
+}
+```
+
+### Mapping des Événements
+
+**Référence obligatoire** : Consultez `docs/COMPLETE_PRODUCT_EVENTS_MAP.md` pour la liste complète des événements.
+
+**Mapping rapide** :
+- Création de shift → `shift_created` (activation)
+- Création de compte marketing → `marketing_account_added` (activation)
+- Création de compte OF → `of_account_connected` (activation)
+- Invitation membre → `team_member_invited` (activation)
+- Création reporting → `chatting_report_created` (activation)
+- Configuration Discord → `discord_configured` (activation)
+- Publication post → `marketing_post_published` (engagement)
+- Mise à jour ressource → `*_updated` (engagement)
+- Suppression ressource → `*_deleted` (engagement)
+
+### Règles Spécifiques par Type de Fichier
+
+#### Mutations (useMutation)
+```typescript
+const myMutation = useMutation({
+  mutationFn: myFunction,
+  onSuccess: async (data, variables) => {
+    // ... code existant ...
+    
+    // ✅ OBLIGATOIRE : Ajouter le tracking ici
+    if (user) {
+      try {
+        await trackProductEvent({
+          agency_id: user.agency_id,
+          user_id: user.id,
+          event_name: 'EVENT_NAME',
+          event_category: 'activation',
+          properties: { /* ... */ }
+        })
+      } catch (error) {
+        console.error('Failed to track:', error)
+      }
+    }
+  }
+})
+```
+
+#### Handlers de Formulaire
+```typescript
+const handleSubmit = async (event: React.FormEvent) => {
+  event.preventDefault()
+  const result = await createResource(data)
+  
+  // ✅ OBLIGATOIRE : Ajouter le tracking après succès
+  if (user && result) {
+    try {
+      await trackProductEvent({
+        agency_id: user.agency_id,
+        user_id: user.id,
+        event_name: 'resource_created',
+        event_category: 'activation',
+        properties: { resource_id: result.id }
+      })
+    } catch (error) {
+      console.error('Failed to track:', error)
+    }
+  }
+}
+```
+
+#### Callbacks de Composants
+```typescript
+<MyComponent
+  onSuccess={async (data) => {
+    // ... code existant ...
+    
+    // ✅ OBLIGATOIRE : Ajouter le tracking ici
+    if (user) {
+      try {
+        await trackProductEvent({
+          agency_id: user.agency_id,
+          user_id: user.id,
+          event_name: 'EVENT_NAME',
+          event_category: 'activation',
+          properties: { /* ... */ }
+        })
+      } catch (error) {
+        console.error('Failed to track:', error)
+      }
+    }
+  }}
+/>
+```
+
+---
+
+## 🔍 Checklist Automatique
+
+**Avant de soumettre du code, vérifier** :
+
+- [ ] Toutes les créations de ressources ont-elles le tracking `*_created` ?
+- [ ] Toutes les modifications importantes ont-elles le tracking `*_updated` ?
+- [ ] Toutes les suppressions ont-elles le tracking `*_deleted` ?
+- [ ] Le tracking est-il dans `onSuccess` / après confirmation de succès ?
+- [ ] Le tracking utilise-t-il `try/catch` pour ne pas bloquer l'UI ?
+- [ ] Les `properties` incluent-elles les métadonnées pertinentes ?
+- [ ] L'événement existe-t-il dans `COMPLETE_PRODUCT_EVENTS_MAP.md` ?
+
+---
+
+## 📚 Références Obligatoires
+
+Avant d'ajouter un tracking, **TOUJOURS** consulter :
+1. `docs/COMPLETE_PRODUCT_EVENTS_MAP.md` - Liste complète des événements
+2. `docs/TRACKING_PRODUCT_EVENTS_GUIDE.md` - Guide d'intégration détaillé
+3. `src/lib/acquisitionApi.ts` - API de tracking
+
+---
+
+## 🎯 Exemples Concrets
+
+### Exemple 1 : Création de Compte Marketing
+```typescript
+// ✅ CORRECT
+const createAccountMutation = useMutation({
+  mutationFn: createMarketingAccount,
+  onSuccess: async (createdAccount, variables) => {
+    toast.success('Compte créé')
+    
+    // Tracking ajouté
+    if (user) {
+      try {
+        await trackProductEvent({
+          agency_id: user.agency_id,
+          user_id: user.id,
+          event_name: 'marketing_account_added',
+          event_category: 'activation',
+          properties: {
+            account_id: createdAccount.id,
+            platform: variables.platform,
+          }
+        })
+      } catch (error) {
+        console.error('Failed to track:', error)
+      }
+    }
+  }
+})
+```
+
+### Exemple 2 : Mise à Jour de Shift
+```typescript
+// ✅ CORRECT
+const updateShiftMutation = useMutation({
+  mutationFn: updateShift,
+  onSuccess: async (updatedShift) => {
+    // Tracking ajouté
+    if (user) {
+      try {
+        await trackProductEvent({
+          agency_id: user.agency_id,
+          user_id: user.id,
+          event_name: 'shift_updated',
+          event_category: 'engagement',
+          properties: {
+            shift_id: updatedShift.id,
+            status: updatedShift.status,
+          }
+        })
+      } catch (error) {
+        console.error('Failed to track:', error)
+      }
+    }
+  }
+})
+```
+
+---
+
+## 🚨 Erreurs Communes à Éviter
+
+❌ **NE PAS** :
+- Oublier le `try/catch` (risque de bloquer l'UI)
+- Tracker avant confirmation de succès
+- Utiliser un `event_name` qui n'existe pas dans `COMPLETE_PRODUCT_EVENTS_MAP.md`
+- Tracker les actions de lecture (view, fetch, etc.) sauf si spécifié
+- Bloquer l'exécution si le tracking échoue
+
+✅ **TOUJOURS** :
+- Utiliser `try/catch` autour du tracking
+- Vérifier `user` avant de tracker
+- Inclure des `properties` pertinentes
+- Consulter `COMPLETE_PRODUCT_EVENTS_MAP.md` pour le bon `event_name`
+- Tracker uniquement après confirmation de succès
+
+---
+
+## 📝 Nouveaux Événements
+
+Si vous créez un **nouvel événement** qui n'existe pas dans `COMPLETE_PRODUCT_EVENTS_MAP.md` :
+
+1. **Ajouter l'événement** dans `docs/COMPLETE_PRODUCT_EVENTS_MAP.md`
+2. **Documenter** : Fichier, ligne, catégorie, description
+3. **Mettre à jour** cette règle si nécessaire
+
+---
+
+## 🔄 Mise à Jour Automatique
+
+**À chaque modification de code** :
+- Si vous créez/modifiez une mutation → Vérifier le tracking
+- Si vous ajoutez un nouveau formulaire → Ajouter le tracking
+- Si vous créez un nouveau service → Ajouter tous les événements dans `COMPLETE_PRODUCT_EVENTS_MAP.md`
+
+---
+
+## 🎯 Priorités
+
+1. **Activation** (`event_category: 'activation'`) : Priorité maximale
+2. **Engagement** (`event_category: 'engagement'`) : Priorité haute
+3. **Usage** (`event_category: 'engagement'` pour les updates) : Priorité moyenne
+
+---
+
+## 📊 Structure de Code
+
+### Organisation des Imports
+```typescript
+// 1. React & hooks
+import React from 'react'
+import { useAuth } from '@/contexts/AuthContext'
+
+// 2. API & tracking
+import { trackProductEvent } from '@/lib/acquisitionApi'
+
+// 3. UI components
+import { Button } from '@/components/ui/button'
+```
+
+### Organisation du Tracking
+```typescript
+// Toujours à la fin du onSuccess / callback
+onSuccess: async (data, variables) => {
+  // 1. Logique métier principale
+  toast.success('Action réussie')
+  queryClient.invalidateQueries(...)
+  
+  // 2. Tracking (toujours en dernier, avec try/catch)
+  if (user) {
+    try {
+      await trackProductEvent({ /* ... */ })
+    } catch (error) {
+      console.error('Failed to track:', error)
+    }
+  }
+}
+```
+
+---
+
+## ✅ Validation Finale
+
+Avant de considérer une tâche terminée, vérifier :
+- [ ] Le tracking est implémenté pour toutes les actions importantes
+- [ ] Le code suit le template standard
+- [ ] Les événements sont documentés dans `COMPLETE_PRODUCT_EVENTS_MAP.md`
+- [ ] Les tests fonctionnent (vérifier dans Supabase)
+
+---
+
+**Dernière mise à jour** : 2026-01-06
+**Version** : 1.0
